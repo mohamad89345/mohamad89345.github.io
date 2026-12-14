@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>آزمایشگاه مدار فرمان صنعتی</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body {
+    height:100%; overflow:hidden;
+    font-family:'Segoe UI', Tahoma, sans-serif;
+    background:#0a0e1a; color:#e2e8f0;
+    user-select:none; touch-action:none;
+  }
+  #app { display:flex; flex-direction:column; height:100vh; }
+
+  /* نوار بالا */
+  .topbar {
+    display:flex; gap:6px; padding:8px;
+    background:linear-gradient(180deg,#151b2e,#0f1424);
+    border-bottom:2px solid #1e2a45;
+    overflow-x:auto; flex-shrink:0;
+    scrollbar-width:none;
+  }
+  .topbar::-webkit-scrollbar { display:none; }
+  .btn {
+    flex-shrink:0; padding:9px 14px;
+    background:#1e2a45; border:1.5px solid #2d3d5f;
+    border-radius:9px; color:#cbd5e1; font-size:13px;
+    font-weight:600; cursor:pointer;
+    transition:.15s; font-family:inherit;
+    display:flex; align-items:center; gap:5px;
+  }
+  .btn:active { transform:scale(.94); }
+  .btn.on { background:#38bdf8; border-color:#38bdf8; color:#0a0e1a; }
+  .btn.danger { background:#450a0a; border-color:#7f1d1d; color:#fca5a5; }
+  .btn.danger.on { background:#ef4444; border-color:#ef4444; color:#fff; }
+  .btn.success { background:#052e16; border-color:#166534; color:#86efac; }
+  .btn.success.on { background:#22c55e; border-color:#22c55e; color:#052e16; }
+
+  /* نوار ابزار قطعات */
+  .palette {
+    display:flex; gap:6px; padding:8px;
+    background:#0f1424; overflow-x:auto;
+    border-bottom:1px solid #1e2a45; flex-shrink:0;
+    scrollbar-width:none;
+  }
+  .palette::-webkit-scrollbar { display:none; }
+  .pal {
+    flex-shrink:0; min-width:68px; padding:8px 6px;
+    background:#1a2338; border:1.5px solid #2d3d5f;
+    border-radius:10px; text-align:center; cursor:pointer;
+    transition:.15s;
+  }
+  .pal:active { transform:scale(.94); }
+  .pal.on { background:#38bdf8; border-color:#38bdf8; }
+  .pal.on .pal-label { color:#0a0e1a; }
+  .pal-icon { font-size:22px; line-height:1; }
+  .pal-label { font-size:10px; color:#94a3b8; margin-top:3px; font-weight:600; }
+
+  /* بوم */
+  #canvas {
+    flex:1; position:relative; overflow:hidden;
+    background-color:#0a0e1a;
+    background-image:
+      radial-gradient(circle at 50% 50%, rgba(56,189,248,.06) 0%, transparent 60%),
+      linear-gradient(#141b2e 1px, transparent 1px),
+      linear-gradient(90deg, #141b2e 1px, transparent 1px);
+    background-size:100% 100%, 28px 28px, 28px 28px;
+    touch-action:none;
+  }
+  #wires { position:absolute; inset:0; pointer-events:none; }
+
+  /* قطعه */
+  .comp {
+    position:absolute; width:86px;
+    display:flex; flex-direction:column; align-items:center;
+    cursor:grab; touch-action:none;
+    transition:filter .2s;
+  }
+  .comp:active { cursor:grabbing; }
+  .comp-body {
+    width:62px; height:62px; border-radius:14px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:30px; position:relative;
+    background:linear-gradient(145deg,#1e2a45,#141b2e);
+    border:2px solid #2d3d5f;
+    box-shadow:0 6px 16px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08);
+    transition:all .18s;
+  }
+  .comp.active .comp-body {
+    border-color:#38bdf8;
+    box-shadow:0 0 22px rgba(56,189,248,.7), 0 6px 16px rgba(0,0,0,.5);
+  }
+  .comp.energized .comp-body {
+    border-color:#facc15;
+    box-shadow:0 0 26px rgba(250,204,21,.9), 0 6px 16px rgba(0,0,0,.5);
+    animation:shake .4s;
+  }
+  @keyframes shake {
+    0%,100%{transform:translateX(0)}
+    20%{transform:translateX(-3px)}
+    40%{transform:translateX(3px)}
+    60%{transform:translateX(-2px)}
+    80%{transform:translateX(2px)}
+  }
+  .comp-name {
+    font-size:9px; color:#64748b; margin-top:2px;
+    font-weight:600; white-space:nowrap;
+  }
+  .comp.active .comp-name { color:#38bdf8; }
+
+  /* پایه‌ها */
+  .terminal {
+    position:absolute; width:16px; height:16px;
+    border-radius:50%; background:#334155;
+    border:2px solid #475569;
+    cursor:pointer; z-index:5;
+    transition:.15s;
+  }
+  .terminal:hover, .terminal.sel {
+    background:#38bdf8; border-color:#7dd3fc;
+    box-shadow:0 0 10px #38bdf8; transform:scale(1.2);
+  }
+  .terminal.connected { background:#22c55e; border-color:#4ade80; }
+
+  /* لامپ */
+  .lamp-lit { animation:glow 1.2s infinite; }
+  @keyframes glow {
+    0%,100%{filter:drop-shadow(0 0 12px #fde047) drop-shadow(0 0 24px #facc15)}
+    50%{filter:drop-shadow(0 0 20px #fde047) drop-shadow(0 0 40px #facc15)}
+  }
+
+  /* تایمر شمارنده */
+  .timer-display {
+    position:absolute; top:-16px; right:-4px;
+    background:#0f172a; border:1px solid #38bdf8;
+    color:#38bdf8; font-size:9px; font-weight:bold;
+    padding:1px 5px; border-radius:6px;
+    min-width:34px; text-align:center;
+    font-family:monospace; z-index:6;
+  }
+  .timer-display.running {
+    background:#38bdf8; color:#0a0e1a;
+    animation:pulse .5s infinite;
+  }
+  @keyframes pulse { 50%{opacity:.6} }
+
+  /* نوار پایین */
+  .bottombar {
+    display:flex; gap:6px; padding:8px;
+    background:linear-gradient(0deg,#151b2e,#0f1424);
+    border-top:2px solid #1e2a45; flex-shrink:0;
+    overflow-x:auto; scrollbar-width:none;
+  }
+  .bottombar::-webkit-scrollbar { display:none; }
+
+  /* مودال تنظیمات */
+  .modal-bg {
+    position:fixed; inset:0; background:rgba(0,0,0,.75);
+    display:none; align-items:center; justify-content:center;
+    z-index:100; backdrop-filter:blur(4px);
+  }
+  .modal-bg.show { display:flex; }
+  .modal {
+    background:#151b2e; border:2px solid #38bdf8;
+    border-radius:18px; padding:22px; width:88%; max-width:340px;
+    box-shadow:0 20px 60px rgba(0,0,0,.8);
+  }
+  .modal h3 {
+    color:#38bdf8; margin-bottom:16px; text-align:center;
+    font-size:16px;
+  }
+  .modal label {
+    display:block; font-size:12px; color:#94a3b8;
+    margin-bottom:6px; margin-top:12px;
+  }
+  .modal input[type="range"] {
+    width:100%; accent-color:#38bdf8;
+  }
+  .modal input[type="number"] {
+    width:100%; padding:8px 12px;
+    background:#0a0e1a; border:1.5px solid #2d3d5f;
+    border-radius:8px; color:#38bdf8; font-size:16px;
+    font-family:monospace; font-weight:bold;
+  }
+  .modal .val {
+    color:#38bdf8; font-weight:bold; font-size:14px;
+    font-family:monospace;
+  }
+  .modal-actions {
+    display:flex; gap:8px; margin-top:20px;
+  }
+  .modal-actions .btn { flex:1; justify-content:center; }
+
+  /* راهنما */
+  .hint {
+    position:absolute; bottom:12px; left:50%;
+    transform:translateX(-50%);
+    background:rgba(15,23,42,.92);
+    border:1px solid #2d3d5f; border-radius:10px;
+    padding:8px 16px; font-size:11px; color:#94a3b8;
+    pointer-events:none; z-index:20;
+    white-space:nowrap;
+    animation:fadeIn .3s;
+  }
+  @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+  .hint b { color:#38bdf8; }
+
+  /* دکمه شناور پنل کنترل */
+  .float-panel {
+    position:absolute; top:12px; left:12px;
+    background:rgba(15,23,42,.95);
+    border:1.5px solid #2d3d5f; border-radius:12px;
+    padding:10px 12px; z-index:20;
+    font-size:11px; color:#94a3b8;
+    box-shadow:0 8px 24px rgba(0,0,0,.6);
+  }
+  .float-panel .stat {
+    display:flex; justify-content:space-between;
+    gap:12px; margin:3px 0;
+  }
+  .float-panel .stat b { color:#38bdf8; font-family:monospace; }
+  .float-panel .stat b.live { color:#22c55e; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div class="topbar">
+    <button class="btn success" id="btnRun">▶ اجرا / تست</button>
+    <button class="btn" id="btnClearWires">✂️ پاک سیم‌ها</button>
+    <button class="btn" id="btnStopAll">⏹ توقف تایمرها</button>
+    <button class="btn danger" id="btnDelete">🗑 حذف</button>
+  </div>
+
+  <div class="palette" id="palette">
+    <div class="pal on" data-comp="contactor">
+      <div class="pal-icon">🧲</div>
+      <div class="pal-label">کنتاکتور</div>
+    </div>
+    <div class="pal" data-comp="timer">
+      <div class="pal-icon">⏱️</div>
+      <div class="pal-label">تایمر</div>
+    </div>
+    <div class="pal" data-comp="start">
+      <div class="pal-icon">🟢</div>
+      <div class="pal-label">شستی استارت</div>
+    </div>
+    <div class="pal" data-comp="stop">
+      <div class="pal-icon">🔴</div>
+      <div class="pal-label">شستی استاپ</div>
+    </div>
+    <div class="pal" data-comp="no">
+      <div class="pal-icon">┃</div>
+      <div class="pal-label">کنتاکت NO</div>
+    </div>
+    <div class="pal" data-comp="nc">
+      <div class="pal-icon">┃/┃</div>
+      <div class="pal-label">کنتاکت NC</div>
+    </div>
+    <div class="pal" data-comp="lamp">
+      <div class="pal-icon">💡</div>
+      <div class="pal-label">لامپ</div>
+    </div>
+    <div class="pal" data-comp="buzzer">
+      <div class="pal-icon">🔔</div>
+      <div class="pal-label">آژیر</div>
+    </div>
+    <div class="pal" data-comp="motor">
+      <div class="pal-icon">⚙️</div>
+      <div class="pal-label">موتور</div>
+    </div>
+    <div class="pal" data-comp="selector">
+      <div class="pal-icon">🎚️</div>
+      <div class="pal-label">سلکتور</div>
+    </div>
+    <div class="pal" data-comp="limit">
+      <div class="pal-icon">🔲</div>
+      <div class="pal-label">لیمیت سوئیچ</div>
+    </div>
+    <div class="pal" data-comp="power">
+      <div class="pal-icon">⚡</div>
+      <div class="pal-label">منبع تغذیه</div>
+    </div>
+  </div>
+
+  <div id="canvas">
+    <svg id="wires"></svg>
+    <div class="float-panel">
+      <div class="stat">قطعات: <b id="statComp">0</b></div>
+      <div class="stat">سیم‌ها: <b id="statWire">0</b></div>
+      <div class="stat">وضعیت: <b id="statMode" class="live">آماده</b></div>
+    </div>
+    <div class="hint" id="hint">روی پایه‌ی قطعات بزن و بین‌شون سیم بکش • برای تست «اجرا» بزن</div>
+  </div>
+
+  <div class="bottombar">
+    <button class="btn" id="btnTimerSet">⏱ تنظیم زمان تایمر</button>
+    <button class="btn" id="btnSave">💾 ذخیره</button>
+    <button class="btn" id="btnLoad">📂 بارگذاری</button>
+  </div>
+
+</div>
+
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <h3 id="modalTitle">تنظیمات</h3>
+    <div id="modalContent"></div>
+    <div class="modal-actions">
+      <button class="btn" id="modalCancel">انصراف</button>
+      <button class="btn success" id="modalOk">تأیید</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ==================== متغیرهای سراسری ==================== */
+const canvas = document.getElementById('canvas');
+const svgWires = document.getElementById('wires');
+const palette = document.getElementById('palette');
+const modalBg = document.getElementById('modalBg');
+const modalTitle = document.getElementById('modalTitle');
+const modalContent = document.getElementById('modalContent');
+
+let selectedComp = 'contactor';
+let deleting = false;
+let components = [];
+let wires = [];
+let compIdCounter = 0;
+let wireIdCounter = 0;
+let selectedTerminal = null;
+let dragging = null;
+let dragStart = null;
+let isRunning = false;
+let timerInterval = null;
+let modalCallback = null;
+
+/* ==================== تعریف نوع قطعات ==================== */
+const COMP_TYPES = {
+  contactor: {
+    name: 'کنتاکتور',
+    icon: '🧲',
+    terminals: ['A1','A2','13','14','21','22'],
+    terminalLabels: ['A1','A2','NO','NO','NC','NC'],
+    terminalColors: ['#ef4444','#38bdf8','#22c55e','#22c55e','#f97316','#f97316'],
+    hasCoil: true,
+    coilTerminals: [0,1],
+    contactTerminals: [[2,3],[4,5]],
+    description: 'بوبین A1-A2 | کنتاکت NO: 13-14 | کنتاکت NC: 21-22'
+  },
+  timer: {
+    name: 'تایمر',
+    icon: '⏱️',
+    terminals: ['A1','A2','15','16','18','25','26','28'],
+    terminalLabels: ['A1','A2','NO','NO','NO','NC','NC','NC'],
+    terminalColors: ['#ef4444','#38bdf8','#22c55e','#22c55e','#22c55e','#f97316','#f97316','#f97316'],
+    hasCoil: true,
+    coilTerminals: [0,1],
+    contactTerminals: [[2,3],[4,5],[5,6],[6,7]],
+    delay: 3,
+    timerMode: 'onDelay'
+  },
+  start: {
+    name: 'شستی استارت',
+    icon: '🟢',
+    terminals: ['13','14'],
+    terminalLabels: ['13','14'],
+    terminalColors: ['#22c55e','#22c55e'],
+    hasCoil: false,
+    contactTerminals: [[0,1]],
+    momentary: true,
+    isNO: true
+  },
+  stop: {
+    name: 'شستی استاپ',
+    icon: '🔴',
+    terminals: ['21','22'],
+    terminalLabels: ['21','22'],
+    terminalColors: ['#f97316','#f97316'],
+    hasCoil: false,
+    contactTerminals: [[0,1]],
+    momentary: true,
+    isNC: true
+  },
+  no: {
+    name: 'کنتاکت NO',
+    icon: '┃',
+    terminals: ['13','14'],
+    terminalLabels: ['13','14'],
+    terminalColors: ['#22c55e','#22c55e'],
+    hasCoil: false,
+    contactTerminals: [[0,1]],
+    isNO: true
+  },
+  nc: {
+    name: 'کنتاکت NC',
+    icon: '┃/┃',
+    terminals: ['21','22'],
+    terminalLabels: ['21','22'],
+    terminalColors: ['#f97316','#f97316'],
+    hasCoil: false,
+    contactTerminals: [[0,1]],
+    isNC: true
+  },
+  lamp: {
+    name: 'لامپ سیگنال',
+    icon: '💡',
+    terminals: ['X1','X2'],
+    terminalLabels: ['X1','X2'],
+    terminalColors: ['#facc15','#facc15'],
+    hasCoil: false,
+    load: true
+  },
+  buzzer: {
+    name: 'آژیر',
+    icon: '🔔',
+    terminals: ['X1','X2'],
+    terminalLabels: ['X1','X2'],
+    terminalColors: ['#a855f7','#a855f7'],
+    hasCoil: false,
+    load: true
+  },
+  motor: {
+    name: 'موتور',
+    icon: '⚙️',
+    terminals: ['U','V'],
+    terminalLabels: ['U','V'],
+    terminalColors: ['#38bdf8','#38bdf8'],
+    hasCoil: false,
+    load: true
+  },
+  selector: {
+    name: 'کلید سلکتور',
+    icon: '🎚️',
+    terminals: ['1','2','3','4'],
+    terminalLabels: ['1','2','3','4'],
+    terminalColors: ['#22c55e','#f97316','#22c55e','#f97316'],
+    hasCoil: false,
+    contactTerminals: [[0,1],[2,3]],
+    selector: true,
+    position: 0
+  },
+  limit: {
+    name: 'لیمیت سوئیچ',
+    icon: '🔲',
+    terminals: ['11','12'],
+    terminalLabels: ['11','12'],
+    terminalColors: ['#22c55e','#22c55e'],
+    hasCoil: false,
+    contactTerminals: [[0,1]],
+    momentary: true,
+    isNO: true
+  },
+  power: {
+    name: 'منبع تغذیه',
+    icon: '⚡',
+    terminals: ['L','N'],
+    terminalLabels: ['L','N'],
+    terminalColors: ['#ef4444','#38bdf8'],
+    hasCoil: false,
+    power: true
+  }
+};
+
+/* ==================== ساخت قطعه ==================== */
+function createComponent(type, x, y) {
+  const def = COMP_TYPES[type];
+  if (!def) return;
+  
+  const el = document.createElement('div');
+  el.className = 'comp';
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+  
+  const body = document.createElement('div');
+  body.className = 'comp-body';
+  body.textContent = def.icon;
+  el.appendChild(body);
+  
+  const name = document.createElement('div');
+  name.className = 'comp-name';
+  name.textContent = def.name;
+  el.appendChild(name);
+  
+  // تایمر نمایشگر
+  let timerDisplay = null;
+  if (type === 'timer') {
+    timerDisplay = document.createElement('div');
+    timerDisplay.className = 'timer-display';
+    timerDisplay.textContent = def.delay + 's';
+    el.appendChild(timerDisplay);
+  }
+  
+  const comp = {
+    id: ++compIdCounter,
+    type,
+    def,
+    el,
+    body,
+    x, y,
+    terminals: [],
+    energized: false,
+    on: false,
+    timerValue: def.delay || 0,
+    timerRunning: false,
+    timerElapsed: 0,
+    momentaryActive: false,
+    timerDisplay
+  };
+  
+  // ساخت پایه‌ها
+  const termCount = def.terminals.length;
+  const termPositions = getTerminalPositions(termCount);
+  
+  def.terminals.forEach((tName, idx) => {
+    const pos = termPositions[idx];
+    const term = document.createElement('div');
+    term.className = 'terminal';
+    term.style.left = pos.x + 'px';
+    term.style.top = pos.y + 'px';
+    term.dataset.compId = comp.id;
+    term.dataset.termIdx = idx;
+    term.style.background = def.terminalColors[idx] || '#475569';
+    term.style.borderColor = def.terminalColors[idx] || '#475569';
+    
+    term.addEventListener('click', (e) => {
+      e.stopPropagation();
+      handleTerminalClick(comp, idx);
+    });
+    
+    el.appendChild(term);
+    comp.terminals.push({ idx, el: term, x: pos.x + 8, y: pos.y + 8 });
+  });
+  
+  // کشیدن قطعه
+  el.addEventListener('pointerdown', (e) => {
+    if (e.target.classList.contains('terminal')) return;
+    if (deleting) {
+      e.stopPropagation();
+      removeComponent(comp.id);
+      return;
+    }
+    e.stopPropagation();
+    dragging = comp;
+    const rect = el.getBoundingClientRect();
+    const canvasRect = canvas.getBoundingClientRect();
+    dragStart = {
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top
+    };
+    el.setPointerCapture(e.pointerId);
+  });
+  
+  el.addEventListener('pointermove', (e) => {
+    if (dragging !== comp) return;
+    const canvasRect = canvas.getBoundingClientRect();
+    let nx = e.clientX - canvasRect.left - dragStart.offsetX;
+    let ny = e.clientY - canvasRect.top - dragStart.offsetY;
+    nx = Math.max(0, Math.min(canvasRect.width - 90, nx));
+    ny = Math.max(0, Math.min(canvasRect.height - 90, ny));
+    comp.x = nx;
+    comp.y = ny;
+    el.style.left = nx + 'px';
+    el.style.top = ny + 'px';
+    updateWires();
+  });
+  
+  el.addEventListener('pointerup', () => {
+    dragging = null;
+    dragStart = null;
+  });
+  
+  // کلیک روی قطعه (برای استارت/استاپ)
+  if (def.momentary) {
+    el.addEventListener('pointerdown', (e) => {
+      if (e.target.classList.contains('terminal')) return;
+      if (!isRunning) {
+        // در حالت آماده، شستی رو نگه داریم؟
+      }
+    });
+  }
+  
+  canvas.appendChild(el);
+  components.push(comp);
+  updateStats();
+  return comp;
+}
+
+function getTerminalPositions(count) {
+  // توزیع پایه‌ها دور قطعه (بالا، پایین، چپ، راست)
+  const positions = [];
+  const w = 62, h = 62;
+  if (count === 2) {
+    return [{x: 0, y: 23}, {x: w - 16, y: 23}];
+  } else if (count === 4) {
+    return [
+      {x: 0, y: 10}, {x: w - 16, y: 10},
+      {x: 0, y: 36}, {x: w - 16, y: 36}
+    ];
+  } else if (count === 6) {
+    return [
+      {x: 0, y: 4}, {x: 0, y: 23}, {x: 0, y: 42},
+      {x: w - 16, y: 4}, {x: w - 16, y: 23}, {x: w - 16, y: 42}
+    ];
+  } else if (count === 8) {
+    return [
+      {x: 0, y: 0}, {x: 0, y: 15}, {x: 0, y: 30}, {x: 0, y: 45},
+      {x: w - 16, y: 0}, {x: w - 16, y: 15}, {x: w - 16, y: 30}, {x: w - 16, y: 45}
+    ];
+  }
+  // پیش‌فرض
+  for (let i = 0; i < count; i++) {
+    positions.push({x: i * (w / count), y: -8});
+  }
+  return positions;
+}
+
+function removeComponent(id) {
+  const idx = components.findIndex(c => c.id === id);
+  if (idx === -1) return;
+  const comp = components[idx];
+  // حذف سیم‌های متصل
+  wires = wires.filter(w => {
+    if (w.fromComp === id || w.toComp === id) {
+      w.el.remove();
+      return false;
+    }
+    return true;
+  });
+  comp.el.remove();
+  components.splice(idx, 1);
+  updateWires();
+  updateStats();
+}
+
+/* ==================== مدیریت سیم‌ها ==================== */
+function handleTerminalClick(comp, termIdx) {
+  if (!selectedTerminal) {
+    // انتخاب پایه اول
+    selectedTerminal = { comp, termIdx };
+    comp.terminals[termIdx].el.classList.add('sel');
+    return;
+  }
+  
+  // اگه روی همون پایه زد، لغو
+  if (selectedTerminal.comp.id === comp.id && selectedTerminal.termIdx === termIdx) {
+    selectedTerminal.comp.terminals[selectedTerminal.termIdx].el.classList.remove('sel');
+    selectedTerminal = null;
+    return;
+  }
+  
+  // اتصال به پایه دوم
+  const from = selectedTerminal;
+  const to = { comp, termIdx };
+  
+  // بررسی تکراری نبودن
+  const exists = wires.some(w =>
+    (w.fromComp === from.comp.id && w.fromTerm === from.termIdx &&
+     w.toComp === to.comp.id && w.toTerm === to.termIdx) ||
+    (w.fromComp === to.comp.id && w.fromTerm === to.termIdx &&
+     w.toComp === from.comp.id && w.toTerm === from.termIdx)
+  );
+  
+  if (!exists) {
+    createWire(from.comp, from.termIdx, to.comp, to.termIdx);
+  }
+  
+  from.comp.terminals[from.termIdx].el.classList.remove('sel');
+  selectedTerminal = null;
+  updateWires();
+  updateStats();
+}
+
+function createWire(fromComp, fromTerm, toComp, toTerm) {
+  const wire = {
+    id: ++wireIdCounter,
+    fromComp: fromComp.id,
+    fromTerm,
+    toComp: toComp.id,
+    toTerm,
+    el: null,
+    active: false
+  };
+  
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', '#475569');
+  path.setAttribute('stroke-width', '3');
+  path.setAttribute('stroke-linecap', 'round');
+  path.style.transition = 'stroke .2s, filter .2s';
+  wire.el = path;
+  svgWires.appendChild(path);
+  wires.push(wire);
+}
+
+function updateWires() {
+  const canvasRect = canvas.getBoundingClientRect();
+  
+  wires.forEach(wire => {
+    const fromComp = components.find(c => c.id === wire.fromComp);
+    const toComp = components.find(c => c.id === wire.toComp);
+    if (!fromComp || !toComp) return;
+    
+    const fromTerm = fromComp.terminals[wire.fromTerm];
+    const toTerm = toComp.terminals[wire.toTerm];
+    if (!fromTerm || !toTerm) return;
+    
+    const x1 = fromComp.x + fromTerm.x;
+    const y1 = fromComp.y + fromTerm.y;
+    const x2 = toComp.x + toTerm.x;
+    const y2 = toComp.y + toTerm.y;
+    
+    // منحنی زیبا
+    const midX = (x1 + x2) / 2;
+    const midY = (y1 + y2) / 2;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const curve = Math.min(80, Math.abs(dx) * 0.4 + Math.abs(dy) * 0.2);
+    
+    const pathD = `M ${x1} ${y1} Q ${midX} ${midY - curve} ${x2} ${y2}`;
+    wire.el.setAttribute('d', pathD);
+    
+    // رنگ بر اساس فعال بودن
+    if (wire.active) {
+      wire.el.setAttribute('stroke', '#facc15');
+      wire.el.setAttribute('stroke-width', '4');
+      wire.el.style.filter = 'drop-shadow(0 0 6px #facc15)';
+      // انیمیشن جریان
+      wire.el.setAttribute('stroke-dasharray', '8 8');
+      wire.el.style.animation = 'flow 0.6s linear infinite';
+    } else {
+      wire.el.setAttribute('stroke', '#475569');
+      wire.el.setAttribute('stroke-width', '3');
+      wire.el.style.filter = 'none';
+      wire.el.style.animation = 'none';
+    }
+  });
+}
+
+/* ==================== انیمیشن جریان سیم ==================== */
+const styleEl = document.createElement('style');
+styleEl.textContent = `@keyframes flow { to { stroke-dashoffset: -16; } }`;
+document.head.appendChild(styleEl);
+
+/* ==================== شبیه‌سازی مدار ==================== */
+function simulate() {
+  // ریست وضعیت
+  components.forEach(c => {
+    c.energized = false;
+    c.el.classList.remove('energized');
+  });
+  wires.forEach(w => { w.active = false; });
+  
+  // پیدا کردن منبع تغذیه
+  const power = components.find(c => c.def.power);
+  
+  if (!power) {
+    // اگه منبع نیست، تست ساده: ببینیم بین L و N مسیر بسته هست
+    // بدون منبع، همه خاموش
+    updateWires();
+    components.forEach(c => {
+      if (c.def.load) {
+        c.on = false;
+        updateCompVisual(c);
+      }
+    });
+    return;
+  }
+  
+  // ساخت گراف از اتصالات
+  // هر پایه یک نود
+  const nodes = new Map(); // key: compId-termIdx
+  const adj = new Map(); // key → array of connected keys
+  
+  components.forEach(c => {
+    c.terminals.forEach((t, idx) => {
+      const key = c.id + '-' + idx;
+      nodes.set(key, { comp: c, termIdx: idx });
+      adj.set(key, []);
+    });
+  });
+  
+  // سیم‌ها به عنوان اتصال
+  wires.forEach(w => {
+    const k1 = w.fromComp + '-' + w.fromTerm;
+    const k2 = w.toComp + '-' + w.toTerm;
+    if (adj.has(k1) && adj.has(k2)) {
+      adj.get(k1).push({ to: k2, wire: w });
+      adj.get(k2).push({ to: k1, wire: w });
+    }
+  });
+  
+  // اتصالات داخلی قطعات (بسته بودن کنتاکت‌ها)
+  components.forEach(c => {
+    const def = c.def;
+    
+    // قطعاتی که کنتاکت دارن
+    if (def.contactTerminals) {
+      def.contactTerminals.forEach((pair, pairIdx) => {
+        let closed = false;
+        
+        if (def.isNO) {
+          // کنتاکت باز - با لحظه‌ای بستن
+          closed = c.momentaryActive || c.energized;
+        } else if (def.isNC) {
+          // کنتاکت بسته - مگر لحظه‌ای
+          closed = !c.momentaryActive && !c.energized;
+        } else if (def.selector) {
+          // سلکتور
+          closed = (c.position === pairIdx);
+        } else if (def.hasCoil && c.type === 'contactor') {
+          // کنتاکت‌های کنتاکتور
+          closed = c.energized;
+        } else if (def.hasCoil && c.type === 'timer') {
+          // کنتاکت‌های تایمر
+          if (c.timerDone) {
+            closed = true;
+          }
+        }
+        
+        if (closed) {
+          const k1 = c.id + '-' + pair[0];
+          const k2 = c.id + '-' + pair[1];
+          adj.get(k1).push({ to: k2, internal: true });
+          adj.get(k2).push({ to: k1, internal: true });
+        }
+      });
+    }
+    
+    // لامپ، آژیر، موتور: اتصال داخلی بین دو پایه (بار)
+    if (def.load) {
+      const k1 = c.id + '-0';
+      const k2 = c.id + '-1';
+      adj.get(k1).push({ to: k2, load: true, comp: c });
+      adj.get(k2).push({ to: k1, load: true, comp: c });
+    }
+  });
+  
+  // BFS از L منبع تغذیه
+  const Lkey = power.id + '-0';
+  const Nkey = power.id + '-1';
+  
+  const visited = new Set();
+  const queue = [Lkey];
+  visited.add(Lkey);
+  const parent = new Map();
+  
+  while (queue.length > 0) {
+    const curr = queue.shift();
+    const neighbors = adj.get(curr) || [];
+    for (const nb of neighbors) {
+      if (!visited.has(nb.to)) {
+        visited.add(nb.to);
+        parent.set(nb.to, curr);
+        queue.push(nb.to);
+      }
+    }
+  }
+  
+  // ببینیم کدام قطعات به N وصل شدن
+  // مسیر از هر پایه بار تا N
+  const energizedTerms = new Set(visited);
+  
+  // قطعاتی که هر دو سرشون به برق رسیده (بار)
+  components.forEach(c => {
+    if (c.def.load) {
+      const k1 = c.id + '-0';
+      const k2 = c.id + '-1';
+      // اگه یکی از پایه‌ها به L و دیگری به N (از طریق بار) وصل باشه
+      // ساده: اگه k1 توی visited باشه و k2 هم visited باشه، و N توی visited باشه
+      // بهتره BFS دیگه‌ای از N
+    }
+  });
+  
+  // BFS دوم از N
+  const visitedFromN = new Set();
+  const queue2 = [Nkey];
+  visitedFromN.add(Nkey);
+  const parent2 = new Map();
+  
+  while (queue2.length > 0) {
+    const curr = queue2.shift();
+    const neighbors = adj.get(curr) || [];
+    for (const nb of neighbors) {
+      if (!visitedFromN.has(nb.to)) {
+        visitedFromN.add(nb.to);
+        parent2.set(nb.to, curr);
+        queue2.push(nb.to);
+      }
+    }
+  }
+  
+  // بار فعال: پایه‌اش هم به L و هم به N وصل باشه
+  const activeLoads = new Set();
+  components.forEach(c => {
+    if (c.def.load) {
+      const k1 = c.id + '-0';
+      const k2 = c.id + '-1';
+      const k1L = visited.has(k1);
+      const k2L = visited.has(k2);
+      const k1N = visitedFromN.has(k1);
+      const k2N = visitedFromN.has(k2);
+      
+      if ((k1L && k2N) || (k2L && k1N)) {
+        activeLoads.add(c.id);
+        c.on = true;
+      } else {
+        c.on = false;
+      }
+      updateCompVisual(c);
+    }
+  });
+  
+  // بوبین‌های کنتاکتور و تایمر: اگه A1 و A2 هر دو برق‌دار
+  components.forEach(c => {
+    if (c.def.hasCoil) {
+      const a1Key = c.id + '-' + c.def.coilTerminals[0];
+      const a2Key = c.id + '-' + c.def.coilTerminals[1];
+      const a1L = visited.has(a1Key);
+      const a2L = visited.has(a2Key);
+      const a1N = visitedFromN.has(a1Key);
+      const a2N = visitedFromN.has(a2Key);
+      
+      if ((a1L && a2N) || (a2L && a1N)) {
+        c.energized = true;
+        c.el.classList.add('energized');
+        
+        // تایمر
+        if (c.type === 'timer' && !c.timerRunning && !c.timerDone) {
+          c.timerRunning = true;
+          c.timerElapsed = 0;
+          if (c.timerDisplay) c.timerDisplay.classList.add('running');
+        }
+      } else {
+        c.energized = false;
+        c.el.classList.remove('energized');
+        if (c.type === 'timer') {
+          c.timerRunning = false;
+          c.timerDone = false;
+          c.timerElapsed = 0;
+          if (c.timerDisplay) {
+            c.timerDisplay.classList.remove('running');
+            c.timerDisplay.textContent = c.timerValue + 's';
+          }
+        }
+      }
+    }
+  });
+  
+  // علامت‌گذاری سیم‌های فعال (سیم‌هایی که به بار یا بوبین فعال وصلن)
+  wires.forEach(w => {
+    const k1 = w.fromComp + '-' + w.fromTerm;
+    const k2 = w.toComp + '-' + w.toTerm;
+    if (visited.has(k1) && visited.has(k2)) {
+      w.active = true;
+    }
+  });
+  
+  updateWires();
+  updateCompVisual;
+}
+
+function updateCompVisual(c) {
+  c.el.classList.toggle('active', c.on || c.energized);
+  if (c.def.load) {
+    c.body.classList.toggle('lamp-lit', c.on);
+    if (c.type === 'buzzer' && c.on) {
+      c.body.style.animation = 'glow .3s infinite';
+    } else {
+      c.body.style.animation = '';
+    }
+  }
+  if (c.type === 'motor' && c.on) {
+    c.body.style.animation = 'spin 1s linear infinite';
+  } else if (c.type === 'motor') {
+    c.body.style.animation = '';
+  }
+}
+
+const spinStyle = document.createElement('style');
+spinStyle.textContent = `@keyframes spin { to { transform: rotate(360deg); } }`;
+document.head.appendChild(spinStyle);
+
+/* ==================== تایمر ==================== */
+function startTimers() {
+  if (timerInterval) clearInterval(timerInterval);
+  timerInterval = setInterval(() => {
+    let changed = false;
+    components.forEach(c => {
+      if (c.type === 'timer' && c.timerRunning && !c.timerDone) {
+        c.timerElapsed += 0.1;
+        const remaining = Math.max(0, c.timerValue - c.timerElapsed);
+        if (c.timerDisplay) {
+          c.timerDisplay.textContent = remaining.toFixed(1) + 's';
+        }
+        if (c.timerElapsed >= c.timerValue) {
+          c.timerDone = true;
+          c.timerRunning = false;
+          if (c.timerDisplay) {
+            c.timerDisplay.classList.remove('running');
+            c.timerDisplay.textContent = '✓';
+          }
+          changed = true;
+        }
+      }
+    });
+    if (changed) simulate();
+  }, 100);
+}
+
+function stopTimers() {
+  if (timerInterval) {
+    clearInterval(timerInterval);
+    timerInterval = null;
+  }
+  components.forEach(c => {
+    if (c.type === 'timer') {
+      c.timerRunning = false;
+      c.timerElapsed = 0;
+      if (c.timerDisplay) {
+        c.timerDisplay.classList.remove('running');
+        c.timerDisplay.textContent = c.timerValue + 's';
+      }
+    }
+  });
+}
+
+/* ==================== اجرا / توقف ==================== */
+document.getElementById('btnRun').addEventListener('click', () => {
+  isRunning = !isRunning;
+  const btn = document.getElementById('btnRun');
+  btn.classList.toggle('on', isRunning);
+  btn.textContent = isRunning ? '⏸ توقف' : '▶ اجرا / تست';
+  
+  if (isRunning) {
+    startTimers();
+    simulate();
+    showHint('حالت تست فعال است — روی شستی‌ها بزن');
+  } else {
+    stopTimers();
+    // خاموش کردن همه
+    components.forEach(c => {
+      c.on = false;
+      c.energized = false;
+      c.timerDone = false;
+      c.timerRunning = false;
+      c.momentaryActive = false;
+      c.el.classList.remove('energized');
+      updateCompVisual(c);
+    });
+    wires.forEach(w => w.active = false);
+    updateWires();
+    showHint('حالت تست غیرفعال شد');
+  }
+  updateStats();
+});
+
+document.getElementById('btnClearWires').addEventListener('click', () => {
+  wires.forEach(w => w.el.remove());
+  wires = [];
+  selectedTerminal = null;
+  components.forEach(c => c.terminals.forEach(t => t.el.classList.remove('sel')));
+  updateStats();
+  showHint('همه‌ی سیم‌ها پاک شدند');
+});
+
+document.getElementById('btnStopAll').addEventListener('click', () => {
+  stopTimers();
+  components.forEach(c => {
+    if (c.type === 'timer') {
+      c.timerDone = false;
+      c.timerRunning = false;
+      c.timerElapsed = 0;
+      if (c.timerDisplay) {
+        c.timerDisplay.classList.remove('running');
+        c.timerDisplay.textContent = c.timerValue + 's';
+      }
+    }
+  });
+  if (isRunning) simulate();
+  showHint('تایمرها متوقف شدند');
+});
+
+document.getElementById('btnDelete').addEventListener('click', () => {
+  deleting = !deleting;
+  document.getElementById('btnDelete').classList.toggle('on', deleting);
+  showHint(deleting ? 'روی قطعه‌ای که می‌خوای حذف کنی بزن' : 'حالت حذف غیرفعال شد');
+});
+
+/* ==================== انتخاب قطعه از پالت ==================== */
+palette.querySelectorAll('.pal').forEach(p => {
+  p.addEventListener('click', () => {
+    palette.querySelectorAll('.pal').forEach(x => x.classList.remove('on'));
+    p.classList.add('on');
+    selectedComp = p.dataset.comp;
+    showHint('قطعه «' + COMP_TYPES[selectedComp].name + '» انتخاب شد — روی بوم بزن');
+  });
+});
+
+/* ==================== کلیک روی بوم ==================== */
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.target !== canvas) return;
+  if (selectedTerminal) {
+    selectedTerminal.comp.terminals[selectedTerminal.termIdx].el.classList.remove('sel');
+    selectedTerminal = null;
+    return;
+  }
+  if (deleting) return;
+  
+  const rect = canvas.getBoundingClientRect();
+  let x = e.clientX - rect.left - 43;
+  let y = e.clientY - rect.top - 30;
+  x = Math.max(0, Math.min(rect.width - 90, x));
+  y = Math.max(0, Math.min(rect.height - 100, y));
+  
+  createComponent(selectedComp, x, y);
+});
+
+/* ==================== شستی‌های لحظه‌ای ==================== */
+// با نگه داشتن روی شستی استارت/استاپ/لیمیت
+canvas.addEventListener('pointerdown', (e) => {
+  if (!isRunning) return;
+  const compEl = e.target.closest('.comp');
+  if (!compEl) return;
+  const compId = parseInt(compEl.style.left); // نه درست نیست
+  // روش بهتر: از dataset
+  const el = e.target.closest('.comp');
+  const comp = components.find(c => c.el === el);
+  if (!comp) return;
+  if (comp.def.momentary) {
+    if (e.target.classList.contains('terminal')) return;
+    comp.momentaryActive = true;
+    simulate();
+  }
+});
+
+canvas.addEventListener('pointerup', () => {
+  if (!isRunning) return;
+  components.forEach(c => {
+    if (c.def.momentary && c.momentaryActive) {
+      c.momentaryActive = false;
+      simulate();
+    }
+  });
+});
+
+/* ==================== مودال تنظیمات ==================== */
+function openModal(title, contentHtml, callback) {
+  modalTitle.textContent = title;
+  modalContent.innerHTML = contentHtml;
+  modalBg.classList.add('show');
+  modalCallback = callback;
+}
+
+document.getElementById('modalCancel').addEventListener('click', () => {
+  modalBg.classList.remove('show');
+  modalCallback = null;
+});
+
+document.getElementById('modalOk').addEventListener('click', () => {
+  if (modalCallback) modalCallback();
+  modalBg.classList.remove('show');
+});
+
+document.getElementById('btnTimerSet').addEventListener('click', () => {
+  const timers = components.filter(c => c.type === 'timer');
+  if (timers.length === 0) {
+    showHint('اول یه تایمر روی بوم بذار');
+    return;
+  }
+  
+  // تنظیم همه تایمرها
+  let html = '<label>زمان تأخیر (ثانیه)</label>';
+  html += '<input type="range" id="timerRange" min="0.5" max="10" step="0.5" value="3">';
+  html += '<div style="text-align:center;margin-top:8px"><span class="val" id="timerVal">3</span> ثانیه</div>';
+  
+  openModal('تنظیم زمان تایمر', html, () => {
+    const val = parseFloat(document.getElementById('timerRange').value);
+    timers.forEach(t => {
+      t.timerValue = val;
+      t.timerDone = false;
+      t.timerRunning = false;
+      t.timerElapsed = 0;
+      if (t.timerDisplay) {
+        t.timerDisplay.classList.remove('running');
+        t.timerDisplay.textContent = val + 's';
+      }
+    });
+    showHint('زمان تایمر به ' + val + ' ثانیه تغییر کرد');
+  });
+  
+  setTimeout(() => {
+    const range = document.getElementById('timerRange');
+    const valEl = document.getElementById('timerVal');
+    if (range) {
+      range.addEventListener('input', () => {
+        valEl.textContent = range.value;
+      });
+    }
+  }, 50);
+});
+
+/* ==================== ذخیره / بارگذاری ==================== */
+document.getElementById('btnSave').addEventListener('click', () => {
+  const data = {
+    components: components.map(c => ({
+      type: c.type,
+      x: c.x, y: c.y,
+      timerValue: c.timerValue,
+      position: c.position
+    })),
+    wires: wires.map(w => ({
+      fromComp: w.fromComp,
+      fromTerm: w.fromTerm,
+      toComp: w.toComp,
+      toTerm: w.toTerm
+    }))
+  };
+  localStorage.setItem('electroLabSave', JSON.stringify(data));
+  showHint('مدار ذخیره شد ✓');
+});
+
+document.getElementById('btnLoad').addEventListener('click', () => {
+  const saved = localStorage.getItem('electroLabSave');
+  if (!saved) {
+    showHint('هیچ مداری ذخیره نشده');
+    return;
+  }
+  try {
+    const data = JSON.parse(saved);
+    // پاک کردن فعلی
+    components.forEach(c => c.el.remove());
+    wires.forEach(w => w.el.remove());
+    components = [];
+    wires = [];
+    compIdCounter = 0;
+    wireIdCounter = 0;
+    
+    // بارگذاری قطعات
+    const idMap = {}; // old id → new id
+    let oldId = 0;
+    // ذخیره نمی‌کنیم ولی ترتیب همونه
+    // اول بیایم با شماره قدیمی
+    data.components.forEach((cd, idx) => {
+      const comp = createComponent(cd.type, cd.x, cd.y);
+      if (cd.timerValue) {
+        comp.timerValue = cd.timerValue;
+        if (comp.timerDisplay) comp.timerDisplay.textContent = cd.timerValue + 's';
+      }
+      if (cd.position !== undefined) comp.position = cd.position;
+      idMap[idx + 1] = comp.id; // فرض ترتیب
+    });
+    
+    // بارگذاری سیم‌ها
+    data.wires.forEach(wd => {
+      const fromComp = components.find(c => c.id === idMap[wd.fromComp]);
+      const toComp = components.find(c => c.id === idMap[wd.toComp]);
+      if (fromComp && toComp) {
+        createWire(fromComp, wd.fromTerm, toComp, wd.toTerm);
+      }
+    });
+    
+    updateWires();
+    updateStats();
+    showHint('مدار بارگذاری شد ✓');
+  } catch (err) {
+    showHint('خطا در بارگذاری');
+  }
+});
+
+/* ==================== آمار و راهنما ==================== */
+function updateStats() {
+  document.getElementById('statComp').textContent = components.length;
+  document.getElementById('statWire').textContent = wires.length;
+  document.getElementById('statMode').textContent = isRunning ? 'در حال تست' : 'آماده';
+  document.getElementById('statMode').classList.toggle('live', isRunning);
+}
+
+let hintTimeout;
+function showHint(text) {
+  const hint = document.getElementById('hint');
+  hint.innerHTML = text;
+  hint.style.opacity = '1';
+  clearTimeout(hintTimeout);
+  hintTimeout = setTimeout(() => {
+    hint.style.opacity = '0.4';
+  }, 3000);
+}
+
+/* ==================== جلوگیری از زوم ==================== */
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('dblclick', e => e.preventDefault());
+
+/* ==================== شروع ==================== */
+showHint('روی پایه‌ی قطعات بزن و بین‌شون سیم بکش • برای تست «اجرا» بزن');
+</script>
+</body>
+</html>
