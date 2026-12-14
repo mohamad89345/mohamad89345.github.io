@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>آزمایشگاه مدار الکتریکی</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+  }
+  .toolbar {
+    display: flex;
+    gap: 8px;
+    padding: 10px;
+    background: #1e293b;
+    overflow-x: auto;
+    border-bottom: 1px solid #334155;
+    flex-shrink: 0;
+  }
+  .tool {
+    flex-shrink: 0;
+    padding: 10px 14px;
+    background: #334155;
+    border: 2px solid #475569;
+    border-radius: 10px;
+    color: #e2e8f0;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.15s;
+    font-family: inherit;
+  }
+  .tool:active { transform: scale(0.95); }
+  .tool.selected {
+    background: #38bdf8;
+    border-color: #38bdf8;
+    color: #0f172a;
+    font-weight: bold;
+  }
+  .tool.danger { background: #7f1d1d; border-color: #b91c1c; }
+  .tool.danger.selected { background: #ef4444; border-color: #ef4444; }
+  #canvas {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background:
+      linear-gradient(#1e293b 1px, transparent 1px),
+      linear-gradient(90deg, #1e293b 1px, transparent 1px);
+    background-size: 30px 30px;
+    touch-action: none;
+  }
+  .item {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    cursor: grab;
+    touch-action: none;
+    filter: drop-shadow(0 4px 8px rgba(0,0,0,0.5));
+  }
+  .item:active { cursor: grabbing; }
+  .lamp-on {
+    filter: drop-shadow(0 0 20px #fde047) drop-shadow(0 0 40px #facc15);
+  }
+  .info {
+    padding: 8px 14px;
+    background: #1e293b;
+    font-size: 13px;
+    color: #94a3b8;
+    text-align: center;
+    border-top: 1px solid #334155;
+    flex-shrink: 0;
+  }
+  .info span { color: #38bdf8; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<div class="toolbar" id="toolbar">
+  <button class="tool selected" data-type="battery">🔋 باتری</button>
+  <button class="tool" data-type="switch1">🔘 کلید تک‌پل</button>
+  <button class="tool" data-type="switch2">🎚 کلید دوپل</button>
+  <button class="tool" data-type="lamp">💡 لامپ</button>
+  <button class="tool" data-type="wire">➖ سیم</button>
+  <button class="tool danger" data-type="delete">🗑 حذف</button>
+</div>
+
+<div id="canvas"></div>
+
+<div class="info">
+  قطعه انتخاب کن و روی صفحه بزن — برای جابه‌جایی بکش — روی لامپ بزن تا روشن/خاموش شه
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+let selectedTool = 'battery';
+let items = [];
+let idCounter = 0;
+let dragging = null;
+let dragOffset = { x: 0, y: 0 };
+
+// انتخاب ابزار
+document.querySelectorAll('.tool').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tool').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    selectedTool = btn.dataset.type;
+  });
+});
+
+// ساخت قطعه
+function createItem(type, x, y) {
+  const el = document.createElement('div');
+  el.className = 'item';
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+  el.style.width = '60px';
+  el.style.height = '60px';
+
+  const item = {
+    id: ++idCounter,
+    type,
+    el,
+    x, y,
+    on: false
+  };
+
+  const icons = {
+    battery: '🔋',
+    switch1: '🔘',
+    switch2: '🎚',
+    lamp: '💡',
+    wire: '➖'
+  };
+
+  el.textContent = icons[type] || '❓';
+  el.dataset.id = item.id;
+
+  // کلیک برای فعال‌سازی
+  el.addEventListener('click', (e) => {
+    if (selectedTool === 'delete') {
+      e.stopPropagation();
+      removeItem(item.id);
+      return;
+    }
+    if (type === 'switch1' || type === 'switch2' || type === 'lamp') {
+      e.stopPropagation();
+      item.on = !item.on;
+      updateVisual(item);
+    }
+  });
+
+  // شروع کشیدن
+  el.addEventListener('pointerdown', (e) => {
+    if (selectedTool === 'delete') return;
+    e.stopPropagation();
+    dragging = item;
+    const rect = el.getBoundingClientRect();
+    dragOffset.x = e.clientX - rect.left;
+    dragOffset.y = e.clientY - rect.top;
+    el.setPointerCapture(e.pointerId);
+  });
+
+  el.addEventListener('pointermove', (e) => {
+    if (dragging !== item) return;
+    const canvasRect = canvas.getBoundingClientRect();
+    let nx = e.clientX - canvasRect.left - dragOffset.x;
+    let ny = e.clientY - canvasRect.top - dragOffset.y;
+    nx = Math.max(0, Math.min(canvasRect.width - 60, nx));
+    ny = Math.max(0, Math.min(canvasRect.height - 60, ny));
+    item.x = nx;
+    item.y = ny;
+    el.style.left = nx + 'px';
+    el.style.top = ny + 'px';
+  });
+
+  el.addEventListener('pointerup', () => {
+    dragging = null;
+  });
+
+  canvas.appendChild(el);
+  items.push(item);
+  return item;
+}
+
+// به‌روزرسانی ظاهر
+function updateVisual(item) {
+  if (item.type === 'switch1') {
+    item.el.textContent = item.on ? '🟢' : '🔘';
+  } else if (item.type === 'switch2') {
+    item.el.textContent = item.on ? '🟡' : '🎚';
+  } else if (item.type === 'lamp') {
+    item.el.textContent = item.on ? '💡' : '💡';
+    item.el.classList.toggle('lamp-on', item.on);
+  }
+}
+
+// حذف قطعه
+function removeItem(id) {
+  const idx = items.findIndex(i => i.id === id);
+  if (idx > -1) {
+    items[idx].el.remove();
+    items.splice(idx, 1);
+  }
+}
+
+// کلیک روی فضای خالی برای افزودن قطعه
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.target !== canvas) return;
+  if (selectedTool === 'delete') return;
+
+  const rect = canvas.getBoundingClientRect();
+  let x = e.clientX - rect.left - 30;
+  let y = e.clientY - rect.top - 30;
+  x = Math.max(0, Math.min(rect.width - 60, x));
+  y = Math.max(0, Math.min(rect.height - 60, y));
+
+  createItem(selectedTool, x, y);
+});
+
+// جلوگیری از زوم
+document.addEventListener('gesturestart', e => e.preventDefault());
+</script>
+
+</body>
+</html>
